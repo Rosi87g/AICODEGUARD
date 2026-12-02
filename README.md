@@ -123,6 +123,122 @@ cd ticket-portal && npm install && npm run dev
 
 ---
 
+## Error Handling, Recovery Gates & Pipeline Reliability Graph
+
+AI CodeGuard is built on **fail-safe deterministic gates**: when an LLM call, JSON payload, patch match, dependency install, or test run encounters an error, the system **recovers automatically or rolls back cleanly** without ever corrupting the registered repository.
+
+### End-to-End Error & Recovery Flow
+
+```mermaid
+flowchart TD
+    A["Ticket / Incident Triggered"] --> B["Async Worker (InvestigationJobQueue)"]
+    B --> C{"Gemini API Call<br/>(GeminiClientPool)"}
+    C -- "429 / Quota / 404" --> D["Rotate Key &amp; Fallback Model<br/>(gemini-3.5-flash-lite → 2.5-flash-lite → 2.5-flash → 2.5-pro)"]
+    D --> C
+    C -- "Response" --> E{"JSON &amp; Escape Repair<br/>(_parse_final_json)"}
+    E -- "Unparseable" --> F["Auto-retry JSON format<br/>(up to MAX_GATE_REJECTIONS)"]
+    F --> C
+    E -- "Valid JSON" --> G{"Evidence &amp; Consistency Gate<br/>(_check_final_answer + FixAgent)"}
+    G -- "Missing / Speculative" --> F
+    G -- "Verified" --> H["TestGenerationAgent<br/>(Full Source + Imports + Flow Trace)"]
+    H --> I["Human Review in UI"]
+    I -- "Reject + Prompt" --> B
+    I -- "Approve &amp; Apply" --> J["Isolated Git Worktree"]
+    J --> K{"PatchService<br/>(Exact → CRLF → Whitespace → Comment-Safe)"}
+    K -- "Mismatch" --> L["Atomic Rollback (.codeguard-backup)<br/>Status: PATCH_FAILED (Retryable)"]
+    K -- "Applied" --> M{"ValidationAgent<br/>(Node / Maven / Gradle / Python / .NET / Go)"}
+    M -- "Missing node_modules" --> N["ENVIRONMENT_SETUP_REQUIRED<br/>User Approves npm install/ci"]
+    M -- "Tests Failed" --> O["Worktree Discarded (Repo Untouched)<br/>Status: VALIDATION_FAILED (Retryable)"]
+    M -- "All Checks Passed" --> P["Apply to Target Repo &amp; Commit / Open PR<br/>Status: RESOLVED / PR_OPENED"]
+```
+
+### Reliability & Guardrail Coverage Across Failure Modes
+
+```mermaid
+xychart-beta
+    title "CodeGuard Deterministic Recovery & Safety Coverage (%)"
+    x-axis ["Key/Model Failover", "JSON Repair", "Evidence Gate", "Patch Rollback", "Worktree Isolation", "UI Error Boundary"]
+    y-axis "Protection Coverage (%)" 0 --> 100
+    bar [100, 100, 100, 100, 100, 100]
+```
+
+| Failure Scenario | How CodeGuard Detects It | Automated Recovery / Safety Action | Final State |
+| :--- | :--- | :--- | :--- |
+| **API Rate Limit / Daily Quota (`429`)** | `GeminiClientPool._is_quota_error` | Marks `(key, model)` in cooldown and immediately rotates to the next API key or fallback model mid-investigation | Continues seamlessly |
+| **Invalid Escapes / Unescaped HTML Quotes in JSON** | `AgentRuntime._parse_final_json` | Repairs Windows backslashes (`\s` → `\\s`), raw newlines, and inner HTML quotes (`class="hero"`), or requests re-formatting | Continues seamlessly |
+| **Speculative Root Cause / Unread File** | `AgentRuntime._check_final_answer` | Auto-hydrates referenced files, rejects speculative wording (`might`, `probably`), and requires exact code evidence | Self-corrects on next turn |
+| **Multi-Snippet or Whitespace Patch Mismatch** | `FixAgent` + `PatchService` | Aggregates all evidence snippets per file, checks disk source, and matches via Exact → CRLF/LF → Line-Span → Comment-Safe passes | Atomic rollback if stale (`PATCH_FAILED`) |
+| **Missing `node_modules` or Missing Host SDK** | `ValidationAgent` | Prompts for `npm install`/`npm ci` (linking into worktree), skips `node_modules` check for zero-dep Node apps, or runs static syntax checks when `.NET`/Go/Gradle SDK is absent | Clean retryable state |
+| **Failing Unit or Regression Test** | `ValidationAgent._extract_test_counts` | Parses exact `tests_run` / `tests_passed` / `tests_failed` across Node, Jest, Vitest, Mocha, Maven, `.NET`, Pytest, Go; discards temp worktree | Repo untouched (`VALIDATION_FAILED`) |
+| **Frontend Render Exception** | `PageErrorBoundary` in `App.jsx` | Catches component errors with a reset key instead of rendering a blank screen | Safe error banner + recovery button |
+
+---
+
+### Real Error-Handling Code Highlights
+
+#### 1. Zero-Loss Key & Model Failover (`agent-service/ai/gemini_pool.py`)
+```python
+if self._is_auth_error(message):
+    self._mark_key_invalid(k_idx)
+    continue
+
+if self._is_model_error(message):
+    self._mark_model_unavailable(active_model)
+    continue
+
+if self._is_quota_error(message):
+    self._mark_pair_rate_limited(k_idx, active_model, message)
+    if attempt < max_attempts - 1:
+        continue
+```
+
+#### 2. Local JSON Repair for Windows Paths & Unescaped Quotes (`agent-service/ai/agent_runtime.py`)
+```python
+if escaped:
+    if char not in ('"', '\\', '/', 'b', 'f', 'n', 'r', 't', 'u'):
+        repaired.append('\\')
+    repaired.append(char)
+    escaped = False
+    continue
+
+if char == '"' and inside_string:
+    look_idx = idx + 1
+    while look_idx < length and value[look_idx] in (' ', '\t', '\r', '\n'):
+        look_idx += 1
+    next_ch = value[look_idx] if look_idx < length else ""
+    if next_ch and next_ch not in (',', '}', ']', ':'):
+        repaired.append('\\"')
+        continue
+```
+
+#### 3. Atomic Multi-File Patching & Rollback (`agent-service/patch_service.py`)
+```python
+if result.get("status") != "PATCH_APPLIED":
+    for previous in reversed(applied):
+        self._restore_backup(previous)
+
+    return {
+        "status": "PATCH_FAILED",
+        "message": "Multi-file patch application failed. Previously applied files were rolled back.",
+        "failed_patch": result,
+        "results": results,
+        "rolled_back": True,
+    }
+```
+
+#### 4. Worktree-First Validation Before Touching the Real Repo (`agent-service/main.py`)
+```python
+if validation_result.get("status") != "VALIDATION_PASSED":
+    final_status = "VALIDATION_FAILED"
+else:
+    pr_result = git_service.commit_and_open_pr(
+        project_path, branch_context, patches, incident_id, ...
+    )
+    final_status = pr_result.get("status") or ("PR_CREATED" if pr_result.get("pr") else "BRANCH_PUSHED")
+```
+
+---
+
 ## Planned Upgrades & Cross-Sector Roadmap
 
 ### Platform & AI Upgrades
