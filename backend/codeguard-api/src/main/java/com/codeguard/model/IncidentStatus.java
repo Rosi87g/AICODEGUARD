@@ -1,0 +1,19 @@
+package com.codeguard.model;
+
+public enum IncidentStatus {
+
+    CREATED,
+    ASSIGNED,
+    INVESTIGATING,
+    ROOT_CAUSE_IDENTIFIED,
+    PATCH_GENERATED,
+    AWAITING_APPROVAL,
+    PR_OPENED,
+    PATCH_APPLIED,
+    VALIDATING,
+    RESOLVED,
+    ALREADY_RESOLVED,
+    INVESTIGATION_FAILED,
+    PATCH_FAILED,
+    VALIDATION_FAILED
+}
