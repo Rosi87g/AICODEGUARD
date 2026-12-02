@@ -1,7 +1,7 @@
 import React from "react";
-import { Inbox, AlertTriangle, UserCheck, CheckCircle2, Clock, ArrowRight } from "lucide-react";
+import { Inbox, AlertTriangle, UserCheck, CheckCircle2, Clock, ArrowRight, RefreshCw } from "lucide-react";
 
-export default function Dashboard({ tickets, onNavigateQueue, onOpenTriage, onOpenAssign }) {
+export default function Dashboard({ tickets, loading, onRefresh, onNavigateQueue, onOpenTriage, onOpenAssign }) {
   const total = tickets.length;
   const newTickets = tickets.filter((t) => t.status === "NEW").length;
   const triaged = tickets.filter((t) => t.status === "TRIAGED").length;
@@ -13,12 +13,25 @@ export default function Dashboard({ tickets, onNavigateQueue, onOpenTriage, onOp
 
   return (
     <div>
-      <div className="page-header">
-        <div className="page-tag">OPERATIONAL INTELLIGENCE</div>
-        <h1 className="page-title">HR & Triage Dashboard</h1>
-        <p className="page-desc">
-          High-level overview of employee reported software issues, triage throughput, and engineering team workload.
-        </p>
+      <div className="page-header" style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", flexWrap: "wrap", gap: "16px" }}>
+        <div>
+          <div className="page-tag">OPERATIONAL INTELLIGENCE</div>
+          <h1 className="page-title">HR &amp; Triage Dashboard</h1>
+          <p className="page-desc">
+            High-level overview of employee reported software issues, triage throughput, and engineering team workload.
+          </p>
+        </div>
+        {onRefresh && (
+          <button
+            className="btn-secondary"
+            onClick={onRefresh}
+            disabled={loading}
+            style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}
+          >
+            <RefreshCw size={14} className={loading ? "spin" : ""} />
+            {loading ? "Refreshing..." : "Refresh"}
+          </button>
+        )}
       </div>
 
       <div className="kpi-grid">

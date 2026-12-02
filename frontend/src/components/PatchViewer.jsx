@@ -321,11 +321,15 @@ function PatchViewer({ fix, repositoryPath, projectId, incidentStatus, onReject,
             {onReject && (
                 <div className="patch-review-actions">
                     <div>
-                        <strong>Not the right fix?</strong>
-                        <p>Reject the entire multi-file patch with feedback. CodeGuard will re-investigate and generate a new source fix plus regression test.</p>
+                        <strong>{isResolved ? "Need a better fix or more edge cases?" : "Not the right fix?"}</strong>
+                        <p>
+                            {isResolved
+                                ? "Guide CodeGuard with edge cases or requirements. It will re-investigate the updated repository and generate an improved patch plus regression tests."
+                                : "Reject the entire multi-file patch with feedback. CodeGuard will re-investigate and generate a new source fix plus regression test."}
+                        </p>
                     </div>
                     <button className="reject-button" onClick={onReject} disabled={rejecting}>
-                        {rejecting ? "Submitting feedback..." : "Reject & Ask AI to Retry"}
+                        {rejecting ? "Submitting feedback..." : isResolved ? "Improve Patch with AI" : "Reject & Ask AI to Retry"}
                     </button>
                 </div>
             )}

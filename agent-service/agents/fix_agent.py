@@ -785,6 +785,16 @@ class FixAgent:
                             patch_old in disk_content
                             or compact_old in re.sub(r"\s+", " ", disk_content).strip()
                         )
+                        if not matched:
+                            from patch_service import PatchService
+                            norm_disk = disk_content.replace("\r\n", "\n").replace("\r", "\n")
+                            norm_old = patch_old.replace("\r\n", "\n").replace("\r", "\n")
+                            span = PatchService._find_unique_line_span(norm_disk, norm_old)
+                            if span is not None:
+                                start_idx, end_idx = span
+                                disk_lines = norm_disk.splitlines()
+                                patch_old = "\n".join(disk_lines[start_idx:end_idx])
+                                matched = True
                 except Exception:
                     pass
 

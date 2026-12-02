@@ -53,19 +53,23 @@ function Auth(){
 }
 
 function App(){
- const [authed,setAuthed]=useState(!!getToken()); const [page,setPage]=useState("dashboard"); const [selectedIncident,setSelectedIncident]=useState(null);
+ const [authed,setAuthed]=useState(!!getToken());
+ const [selectedIncident,setSelectedIncident]=useState(()=>{try{const raw=sessionStorage.getItem("codeguard-selected-incident");return raw?JSON.parse(raw):null}catch{return null}});
+ const [page,setPage]=useState(()=>{const saved=sessionStorage.getItem("codeguard-page")||"dashboard";if(saved==="details"){try{return sessionStorage.getItem("codeguard-selected-incident")?"details":"incidents"}catch{return "incidents"}}return saved});
  const [theme,setTheme]=useState(()=>localStorage.getItem("codeguard-theme")||"dark");
  useEffect(()=>{document.documentElement.dataset.theme=theme;localStorage.setItem("codeguard-theme",theme)},[theme]);
+ useEffect(()=>{sessionStorage.setItem("codeguard-page",page)},[page]);
+ useEffect(()=>{if(selectedIncident)sessionStorage.setItem("codeguard-selected-incident",JSON.stringify(selectedIncident));else sessionStorage.removeItem("codeguard-selected-incident")},[selectedIncident]);
  useEffect(()=>{if(getToken()&&!getUser()) clearAuth()},[]);
  const openIncident=incident=>{setSelectedIncident(incident);setPage("details")}; const go=next=>{setSelectedIncident(null);setPage(next)};
  if(!authed) return <Auth/>;
- const logout=()=>{clearAuth();setAuthed(false)};
+ const logout=()=>{clearAuth();sessionStorage.removeItem("codeguard-page");sessionStorage.removeItem("codeguard-selected-incident");setAuthed(false)};
  return <div className="app-shell">
    <Sidebar page={page} onDashboard={()=>go("dashboard")} onIncidents={()=>go("incidents")} onProjects={()=>go("projects")} onRuntime={()=>go("runtime")} onActivity={()=>go("activity")} onTickets={()=>go("tickets")} onSettings={()=>go("settings")} />
    <main className="main-content">
      <Topbar theme={theme} onToggleTheme={()=>setTheme(theme==="dark"?"light":"dark")} onLogout={logout} onSettings={()=>go("settings")}/>
      <PageErrorBoundary resetKey={`${page}-${selectedIncident?.id || ""}`} onRecover={()=>go("dashboard")}>
-       {page==="dashboard"&&<Dashboard onOpenIncident={openIncident}/>}
+       {page==="dashboard"&&<Dashboard onOpenIncident={openIncident} onViewAllIncidents={()=>go("incidents")}/>}
        {page==="tickets"&&<MyTickets onOpenIncident={openIncident}/>}
        {page==="incidents"&&<Incidents onOpenIncident={openIncident}/>}
        {page==="projects"&&<Projects/>}

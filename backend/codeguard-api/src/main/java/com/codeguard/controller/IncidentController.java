@@ -6,6 +6,7 @@ import com.codeguard.dto.CreateIncidentRequest;
 import com.codeguard.dto.IncidentHistoryResponse;
 import com.codeguard.dto.IncidentResponse;
 import com.codeguard.dto.InvestigationResponse;
+import com.codeguard.dto.PatchRejectionRequest;
 import com.codeguard.model.Incident;
 import com.codeguard.model.IncidentStatus;
 import com.codeguard.model.Ticket;
@@ -190,6 +191,16 @@ public class IncidentController {
                                 id,
                                 IncidentStatus.INVESTIGATING);
 
+                if (incident.getTicketId() != null) {
+                        ticketRepository.findById(incident.getTicketId()).ifPresent(ticket -> {
+                                if (ticket.getStatus() == TicketStatus.RESOLVED) {
+                                        ticket.setStatus(TicketStatus.IN_PROGRESS);
+                                        ticket.setUpdatedAt(LocalDateTime.now());
+                                        ticketRepository.save(ticket);
+                                }
+                        });
+                }
+
                 incidentHistoryService.record(
                                 incident,
                                 "INVESTIGATION_QUEUED",
@@ -200,6 +211,65 @@ public class IncidentController {
                                                 id,
                                                 "INVESTIGATION_QUEUED",
                                                 queued));
+        }
+
+        @PostMapping("/{id}/reject")
+        public ResponseEntity<InvestigationResponse> reject(
+                        @PathVariable Long id,
+                        @Valid @RequestBody PatchRejectionRequest request) {
+
+                Incident incident = incidentService.getIncident(id);
+
+                if (incident.getStatus() == IncidentStatus.INVESTIGATING) {
+                        com.fasterxml.jackson.databind.node.ObjectNode alreadyRunning =
+                                        objectMapper.createObjectNode();
+                        alreadyRunning.put("status", "INVESTIGATION_ALREADY_RUNNING");
+                        alreadyRunning.put("message", "AI investigation is already running for this incident.");
+
+                        return ResponseEntity.accepted().body(
+                                        new InvestigationResponse(
+                                                        id,
+                                                        "INVESTIGATION_ALREADY_RUNNING",
+                                                        alreadyRunning));
+                }
+
+                Long projectId = incident.getProject().getId();
+                String feedback = request.getFeedback().trim();
+
+                boolean submitted = investigationJobQueue.submit(id, projectId, feedback);
+                if (!submitted) {
+                        com.fasterxml.jackson.databind.node.ObjectNode failure =
+                                        objectMapper.createObjectNode();
+                        failure.put("status", "INVESTIGATION_FAILED");
+                        failure.put("error", "Investigation queue is currently full.");
+                        return ResponseEntity.status(503).body(
+                                        new InvestigationResponse(id, "INVESTIGATION_FAILED", failure));
+                }
+
+                incidentService.updateStatus(id, IncidentStatus.INVESTIGATING);
+
+                if (incident.getTicketId() != null) {
+                        ticketRepository.findById(incident.getTicketId()).ifPresent(ticket -> {
+                                if (ticket.getStatus() == TicketStatus.RESOLVED) {
+                                        ticket.setStatus(TicketStatus.IN_PROGRESS);
+                                        ticket.setUpdatedAt(LocalDateTime.now());
+                                        ticketRepository.save(ticket);
+                                }
+                        });
+                }
+
+                incidentHistoryService.record(
+                                incident,
+                                "PATCH_REJECTED",
+                                "Developer requested AI re-investigation with feedback: "
+                                                + (feedback.length() > 300 ? feedback.substring(0, 300) + "..." : feedback));
+
+                com.fasterxml.jackson.databind.node.ObjectNode queued = objectMapper.createObjectNode();
+                queued.put("status", "INVESTIGATION_QUEUED");
+                queued.put("message", "AI re-investigation queued with developer feedback.");
+
+                return ResponseEntity.accepted().body(
+                                new InvestigationResponse(id, "INVESTIGATION_QUEUED", queued));
         }
 
         @PostMapping("/{id}/approve")

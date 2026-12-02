@@ -10,7 +10,10 @@ import {
   GitBranch,
   Timer,
   Zap,
-  FolderGit2
+  FolderGit2,
+  RefreshCw,
+  ChevronDown,
+  ChevronUp
 } from "lucide-react";
 import {
   getIncidents,
@@ -38,14 +41,17 @@ function formatDurationFromMs(start, end) {
   return `${hours}h ${remMins}m`;
 }
 
-export default function Dashboard({ onOpenIncident }) {
+export default function Dashboard({ onOpenIncident, onViewAllIncidents }) {
   const [incidents, setIncidents] = useState([]);
   const [assignedTickets, setAssignedTickets] = useState([]);
   const [projectsMap, setProjectsMap] = useState({});
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [showAllIncidents, setShowAllIncidents] = useState(false);
   const [configuringTicket, setConfiguringTicket] = useState(null);
 
-  async function loadData() {
+  async function loadData(isManual = false) {
+    if (isManual) setRefreshing(true);
     try {
       const [incidentsData, myTicketsRes, projectsRes] = await Promise.allSettled([
         getIncidents(),
@@ -86,6 +92,7 @@ export default function Dashboard({ onOpenIncident }) {
       console.error("Failed to load dashboard data:", error);
     } finally {
       setLoading(false);
+      if (isManual) setRefreshing(false);
     }
   }
 
@@ -134,9 +141,19 @@ export default function Dashboard({ onOpenIncident }) {
           </p>
         </div>
 
-        <div className="live-pill">
-          <span />
-          LIVE MONITORING
+        <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+          <div className="live-pill">
+            <span />
+            LIVE MONITORING
+          </div>
+          <button
+            className="secondary-button"
+            onClick={() => loadData(true)}
+            disabled={loading || refreshing}
+          >
+            <RefreshCw size={15} className={loading || refreshing ? "spin" : ""} />
+            {refreshing ? "Refreshing..." : "Refresh"}
+          </button>
         </div>
       </div>
 
@@ -353,19 +370,48 @@ export default function Dashboard({ onOpenIncident }) {
           </p>
         </div>
       ) : (
-        <div className="incident-list">
-          {incidents
-            .slice()
-            .reverse()
-            .slice(0, 5)
-            .map((incident) => (
+        <>
+          <div className="incident-list">
+            {(showAllIncidents
+              ? incidents.slice().reverse()
+              : incidents.slice().reverse().slice(0, 5)
+            ).map((incident) => (
               <IncidentCard
                 key={incident.id}
                 incident={incident}
                 onOpen={onOpenIncident}
               />
             ))}
-        </div>
+          </div>
+          {incidents.length > 5 && (
+            <div style={{ display: "flex", justifyContent: "center", gap: "10px", marginTop: "14px", flexWrap: "wrap" }}>
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={() => setShowAllIncidents((prev) => !prev)}
+              >
+                {showAllIncidents ? (
+                  <>
+                    <ChevronUp size={15} /> Show fewer
+                  </>
+                ) : (
+                  <>
+                    <ChevronDown size={15} /> See more ({incidents.length - 5} more)
+                  </>
+                )}
+              </button>
+              {onViewAllIncidents && (
+                <button
+                  type="button"
+                  className="secondary-button"
+                  onClick={onViewAllIncidents}
+                >
+                  Open AI Incidents <ArrowRight size={14} />
+                </button>
+              )}
+            </div>
+          )}
+        </>
       )}
 
       {configuringTicket && (

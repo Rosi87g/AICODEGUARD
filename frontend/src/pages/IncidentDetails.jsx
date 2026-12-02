@@ -485,6 +485,7 @@ function IncidentDetails({ incident, onBack }) {
     const canApprove =
         hasAnyPatch &&
         ["ROOT_CAUSE_IDENTIFIED", "PATCH_GENERATED", "AWAITING_APPROVAL", "PATCH_FAILED", "VALIDATION_FAILED"].includes(currentStatus);
+    const canImprove = !isRunning && (resolved || currentStatus === "PR_OPENED" || currentStatus === "ALREADY_RESOLVED");
     const latestHistory = useMemo(() => (Array.isArray(history) ? history : []).slice().reverse(), [history]);
     const investigationRuntime = invDetails?.agent_runtime || investigation?.agent_runtime || null;
     const approvalRuntime = investigation?.approval_runtime || investigation?.agent_runtime?.approval || null;
@@ -515,7 +516,19 @@ function IncidentDetails({ incident, onBack }) {
                         <Play size={17} /> {loading ? "Investigation running..." : ["CREATED", "ASSIGNED"].includes(data.status) ? "Start Investigation" : "Re-investigate"}
                     </button>
                 )}
-                {resolved && <div className="resolved-pill"><CheckCircle2 size={17} /> Incident Resolved</div>}
+                {resolved && (
+                    <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+                        <div className="resolved-pill"><CheckCircle2 size={17} /> Incident Resolved</div>
+                        <button className="secondary-button" onClick={handleInvestigate} disabled={loading}>
+                            <Play size={15} /> Re-investigate &amp; Improve
+                        </button>
+                    </div>
+                )}
+                {!resolved && canImprove && (
+                    <button className="secondary-button" onClick={handleInvestigate} disabled={loading}>
+                        <Play size={15} /> Re-investigate &amp; Improve
+                    </button>
+                )}
             </div>
 
             {action && <div className="action-banner"><div className="spinner" />{action}</div>}
@@ -570,7 +583,7 @@ function IncidentDetails({ incident, onBack }) {
                         repositoryPath={project?.repositoryPath}
                         projectId={data.projectId || project?.id}
                         incidentStatus={currentStatus}
-                        onReject={(canApprove || canInvestigate) ? () => setRejectOpen(true) : null}
+                        onReject={(canApprove || canInvestigate || canImprove) ? () => setRejectOpen(true) : null}
                         rejecting={rejecting}
                     />
                         {environmentSetupRequired && (

@@ -1,0 +1,54 @@
+[
+  {
+    "title": "Publisher can edit or delete another publisher's book and spoof addedBy ownership",
+    "description": "In Book Review backend, editBook accepts addedBy from req.body and neither editBook nor deleteBook verifies that the authenticated req.publisher._id owns the target book. Deleting a book also leaves orphaned reviews.",
+    "projectName": "book review",
+    "category": "SECURITY_ACCESS_CONTROL",
+    "expectedBehavior": "Only the publisher who created the book (book.addedBy === req.publisher._id) should be allowed to edit or delete it, addedBy should never be overwritten from request body, and deleting a book should clean up its reviews.",
+    "actualBehavior": "Any authenticated publisher can pass another book's ID to editBook or deleteBook and modify/delete it, or overwrite addedBy via req.body.",
+    "stepsToReproduce": "1. Sign in as Publisher A and create a book.\n2. Sign in as Publisher B.\n3. Call editBook or deleteBook with Publisher A's bookId.",
+    "environment": "Node.js / Express + MongoDB (test-projects/book review/backend)",
+    "logs": "test-projects/book review/backend/controllers/publishercontroller.js:14-59 (editBook, deleteBook missing req.publisher._id ownership check)",
+    "reporterName": "QA Security Desk",
+    "reporterEmail": "qa-security@bookreview.local"
+  },
+  {
+    "title": "Average rating returns string instead of number and invalid bookId causes 500 CastError",
+    "description": "getAverageRating returns numeric 0 when there are no reviews, but returns a string (average.toFixed(1)) when reviews exist. Additionally, getBookReviews and getAverageRating do not validate mongoose.Types.ObjectId.isValid(bookId), causing 500 errors on malformed IDs.",
+    "projectName": "book review",
+    "category": "SOFTWARE_BUG",
+    "expectedBehavior": "getAverageRating should consistently return a numeric average (e.g., Number(average.toFixed(1))), and both getBookReviews and getAverageRating should return HTTP 400 on an invalid bookId.",
+    "actualBehavior": "getAverageRating returns string values like \"4.3\" when reviews exist and 0 when empty; malformed bookId triggers Mongoose CastError and HTTP 500.",
+    "stepsToReproduce": "1. GET /api/reviews/average/not-an-object-id -> returns 500.\n2. Add a review and GET /api/reviews/average/<validBookId> -> average is a string.",
+    "environment": "Node.js / Express + MongoDB (test-projects/book review/backend)",
+    "logs": "test-projects/book review/backend/controllers/reviewController.js:88-120",
+    "reporterName": "Frontend Integration QA",
+    "reporterEmail": "qa-api@bookreview.local"
+  },
+  {
+    "title": "editReview ignores empty reviewText and zero rating due to truthy || fallback",
+    "description": "In reviewController.editReview, updating a review uses `rating || review.rating` and `reviewText || review.reviewText`, so clearing reviewText to an empty string or passing 0 silently preserves the old value.",
+    "projectName": "book review",
+    "category": "SOFTWARE_BUG",
+    "expectedBehavior": "editReview should check `rating !== undefined` (and validate 1..5) and `reviewText !== undefined` so intentional text updates or clearing comments work properly.",
+    "actualBehavior": "Sending `{ \"reviewText\": \"\" }` returns 200 OK while keeping the previous reviewText unchanged.",
+    "stepsToReproduce": "1. Create a review with reviewText \"Initial comment\".\n2. Call editReview with `{ \"reviewText\": \"\" }`.\n3. Observe the saved review still has \"Initial comment\".",
+    "environment": "Node.js / Express + MongoDB (test-projects/book review/backend)",
+    "logs": "test-projects/book review/backend/controllers/reviewController.js:49-50",
+    "reporterName": "Book Review Web Client",
+    "reporterEmail": "client-qa@bookreview.local"
+  },
+  {
+    "title": "User registration does not normalize email case and verification token never expires",
+    "description": "registerUser checks existingUser and saves email without toLowerCase().trim(), whereas loginUser normalizes email. Also, the registration email states the verification link expires in 15 minutes, but no expiry timestamp is saved or checked in verifyEmail.",
+    "projectName": "book review",
+    "category": "SOFTWARE_BUG",
+    "expectedBehavior": "registerUser should normalize email with toLowerCase().trim(), store verifyTokenExpiry (15 minutes), and verifyEmail should reject expired tokens.",
+    "actualBehavior": "Mixed-case emails can bypass duplicate checks or fail login consistency, and verification tokens remain valid indefinitely.",
+    "stepsToReproduce": "1. Register with \"User@Example.com\".\n2. Wait >15 minutes and call verifyEmail with the token -> still succeeds.",
+    "environment": "Node.js / Express + MongoDB (test-projects/book review/backend)",
+    "logs": "test-projects/book review/backend/controllers/usercontroller.js:10-61, 185-203",
+    "reporterName": "Auth QA",
+    "reporterEmail": "auth-qa@bookreview.local"
+  }
+]

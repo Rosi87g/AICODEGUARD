@@ -66,7 +66,7 @@ function PortalAuth() {
 
 export default function App() {
   const [authed, setAuthed] = useState(!!getToken());
-  const [tab, setTab] = useState("dashboard");
+  const [tab, setTab] = useState(() => sessionStorage.getItem("hr-portal-tab") || "dashboard");
 
   const [tickets, setTickets] = useState([]);
   const [teams, setTeams] = useState([]);
@@ -114,8 +114,13 @@ export default function App() {
 
   const handleLogout = () => {
     clearAuth();
+    sessionStorage.removeItem("hr-portal-tab");
     setAuthed(false);
   };
+
+  useEffect(() => {
+    sessionStorage.setItem("hr-portal-tab", tab);
+  }, [tab]);
 
   const handleTicketUpdated = (updated) => {
     setTickets((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
@@ -134,6 +139,8 @@ export default function App() {
         {tab === "dashboard" && (
           <Dashboard
             tickets={tickets}
+            loading={loading}
+            onRefresh={loadData}
             onNavigateQueue={() => setTab("queue")}
             onOpenTriage={(t) => setTriageTicketTarget(t)}
             onOpenAssign={(t) => setAssignTicketTarget(t)}
