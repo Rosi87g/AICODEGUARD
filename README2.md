@@ -63,11 +63,11 @@ AI CodeGuard Developer Workspace
 
 | Portal | Port | Purpose |
 |---|---:|---|
-| Software Issue Reporter | `5173` | Submit software issues |
-| Engineering Triage | `5174` | Severity, priority, project, team and developer assignment |
-| AI CodeGuard Developer Workspace | `5175` | Investigation, AI analysis, patch approval and validation |
-| Spring Boot API | `8081` | Main backend |
-| FastAPI Agent Service | `9000` | AI investigation/orchestration |
+| Software Issue Reporter | Submit software issues |
+| Engineering Triage | Severity, priority, project, team and developer assignment |
+| AI CodeGuard Developer Workspace | Investigation, AI analysis, patch approval and validation |
+| Spring Boot API | Main backend |
+| FastAPI Agent Service | AI investigation/orchestration |
 
 ---
 
