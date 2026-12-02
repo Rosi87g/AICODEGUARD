@@ -152,16 +152,6 @@ flowchart TD
     M -- "All Checks Passed" --> P["Apply to Target Repo &amp; Commit / Open PR<br/>Status: RESOLVED / PR_OPENED"]
 ```
 
-### Reliability & Guardrail Coverage Across Failure Modes
-
-```mermaid
-xychart-beta
-    title "CodeGuard Deterministic Recovery & Safety Coverage (%)"
-    x-axis ["Key/Model Failover", "JSON Repair", "Evidence Gate", "Patch Rollback", "Worktree Isolation", "UI Error Boundary"]
-    y-axis "Protection Coverage (%)" 0 --> 100
-    bar [100, 100, 100, 100, 100, 100]
-```
-
 | Failure Scenario | How CodeGuard Detects It | Automated Recovery / Safety Action | Final State |
 | :--- | :--- | :--- | :--- |
 | **API Rate Limit / Daily Quota (`429`)** | `GeminiClientPool._is_quota_error` | Marks `(key, model)` in cooldown and immediately rotates to the next API key or fallback model mid-investigation | Continues seamlessly |
