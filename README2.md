@@ -61,8 +61,8 @@ AI CodeGuard Developer Workspace
 
 ### Portal structure
 
-| Portal | Port | Purpose |
-|---|---:|---|
+| Portal | Purpose |
+|---|---|
 | Software Issue Reporter | Submit software issues |
 | Engineering Triage | Severity, priority, project, team and developer assignment |
 | AI CodeGuard Developer Workspace | Investigation, AI analysis, patch approval and validation |
