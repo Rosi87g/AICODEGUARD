@@ -21,3 +21,4 @@ node_modules/
 # Build files
 dist/
 build/
+agent-service/.env
